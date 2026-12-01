@@ -2,6 +2,11 @@
 
 Aplicação **100% front-end** com armazenamento local no navegador (**IndexedDB v2 + localStorage**) e suporte **PWA offline**, construída com base nos dados oficiais do repositório [ReceitaFederal/calculadora-rtc-regime-regular](https://github.com/ReceitaFederal/calculadora-rtc-regime-regular) (versão **V0074**) e nas regras do [Portal da Conformidade Fácil — SVRS](https://dfe-portal.svrs.rs.gov.br/CFF/ClassificacaoTributariaNCM).
 
+## Acesso Online (GitHub Pages)
+
+- **Aplicação publicada:** https://tiagotnx.github.io/classificacao-tributaria-ncm/
+- **Repositório:** https://github.com/tiagotnx/classificacao-tributaria-ncm
+
 ## Funcionalidades
 
 1. **Consulta NCM**:
