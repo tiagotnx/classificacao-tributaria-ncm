@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#155eef">
+  <title>RTC Classifica NCM — Suíte Fiscal IBS, CBS e Imposto Seletivo</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <!-- Splash de inicialização / seed IndexedDB -->
+  <div id="bootOverlay" class="boot-overlay">
+    <div class="boot-card">
+      <div class="boot-logo">RTC</div>
+      <h2>Carregando Base Tributária Local</h2>
+      <p id="bootMessage">Preparando armazenamento IndexedDB no navegador...</p>
+      <div class="boot-progress-track">
+        <div id="bootProgressBar" class="boot-progress-bar" style="width: 10%"></div>
+      </div>
+      <span id="bootPercent" class="boot-percent">10%</span>
+    </div>
+  </div>
+
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 7V4h16v3M9 20h6M12 4v16"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">RTC Classifica NCM</h1>
+          <p class="brand-subtitle">IBS / CBS / Imposto Seletivo &bull; Receita Federal &amp; Portal Conformidade Fácil (SVRS)</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="storageBadge" class="status-pill" title="Status do armazenamento local no navegador">
+          <span class="dot"></span>
+          <span id="storageBadgeText">Carregando...</span>
+        </span>
+        <button id="btnThemeToggle" class="btn btn-ghost btn-sm" type="button" title="Alternar tema claro/escuro" aria-label="Alternar tema">
+          <span id="themeIcon">🌙</span>
+          <span class="hide-sm">Tema</span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="main-nav container" aria-label="Navegação principal">
+      <button class="nav-tab active" data-tab="consulta" type="button">Consulta NCM</button>
+      <button class="nav-tab" data-tab="servicos" type="button">Serviços (NBS/LC 116)</button>
+      <button class="nav-tab" data-tab="xml" type="button">XML NF-e</button>
+      <button class="nav-tab" data-tab="lote" type="button">Lote ERP (CSV)</button>
+      <button class="nav-tab" data-tab="catalogo" type="button">Catálogo cClassTrib</button>
+      <button class="nav-tab" data-tab="favoritos" type="button">Minha Empresa &amp; Favoritos <span id="favCountBadge" class="tab-badge">0</span></button>
+      <button class="nav-tab" data-tab="base" type="button">Base Local (IndexedDB)</button>
+    </nav>
+  </header>
+
+  <main class="container main-content">
+    <!-- ==================== ABA 1: CONSULTA POR NCM ==================== -->
+    <section id="tab-consulta" class="tab-panel active">
+      <div class="hero-search-card">
+        <div class="hero-header">
+          <div>
+            <h2>Consultar Classificação Tributária por NCM</h2>
+            <p>Informe o NCM de 8 dígitos ou pesquise pela descrição do produto. Atalhos: <kbd>/</kbd> ou <kbd>Ctrl+K</kbd> para buscar.</p>
+          </div>
+        </div>
+
+        <form id="ncmSearchForm" class="search-form" autocomplete="off">
+          <div class="search-input-wrap">
+            <span class="search-icon" aria-hidden="true">🔍</span>
+            <input
+              id="ncmInput"
+              type="text"
+              placeholder='Digite o NCM (ex: "10063021" ou "1006.30.21") ou descrição (ex: "arroz", "medicamento")...'
+              aria-label="Código NCM ou descrição do produto"
+            >
+            <button id="btnClearInput" class="btn-clear-input hidden" type="button" title="Limpar campo">&times;</button>
+            <div id="ncmAutocomplete" class="autocomplete-dropdown hidden" role="listbox"></div>
+          </div>
+          <button id="btnConsultar" class="btn btn-primary btn-lg" type="submit">Consultar</button>
+        </form>
+
+        <div class="quick-examples">
+          <span class="quick-label">Exemplos rápidos:</span>
+          <button class="chip chip-example" data-ncm="10063021" type="button"><code>10063021</code> Arroz (Anexo I)</button>
+          <button class="chip chip-example" data-ncm="27111910" type="button"><code>27111910</code> Gás GLP (Monofásico)</button>
+          <button class="chip chip-example" data-ncm="27160000" type="button"><code>27160000</code> Energia (SVRS 90281)</button>
+          <button class="chip chip-example" data-ncm="96190000" type="button"><code>96190000</code> Absorventes (SVRS 91471)</button>
+          <button class="chip chip-example" data-ncm="30049099" type="button"><code>30049099</code> Medicamentos (Anvisa)</button>
+          <button class="chip chip-example" data-ncm="49019900" type="button"><code>49019900</code> Livros (Imunidade)</button>
+          <button class="chip chip-example" data-ncm="22021000" type="button"><code>22021000</code> Bebidas (IS)</button>
+          <button class="chip chip-example" data-ncm="84713012" type="button"><code>84713012</code> Notebook (Regra Geral)</button>
+        </div>
+
+        <div class="params-bar">
+          <div class="param-group">
+            <span class="param-label">Tipo DF-e:</span>
+            <div id="dfePills" class="pill-group" role="radiogroup" aria-label="Tipo de Documento Fiscal Eletrônico">
+              <button class="pill active" data-dfe="NF-e" type="button">NF-e</button>
+              <button class="pill" data-dfe="NFC-e" type="button">NFC-e</button>
+              <button class="pill" data-dfe="CT-e" type="button">CT-e</button>
+              <button class="pill" data-dfe="NFS-e" type="button">NFS-e</button>
+              <button class="pill" data-dfe="ALL" type="button">Todos</button>
+            </div>
+          </div>
+
+          <div class="param-group">
+            <label class="param-label" for="dataVigenciaInput">Fato gerador:</label>
+            <input id="dataVigenciaInput" class="input-date" type="date" value="2026-11-30">
+          </div>
+
+          <label class="checkbox-toggle">
+            <input id="chkApenasAnexo" type="checkbox" checked>
+            <span>Apenas com anexo LC 214/25</span>
+          </label>
+
+          <label class="checkbox-toggle" title="Ativa destaques complementares (Anexos 9xxxx SVRS, Monofásico Art. 172, Anvisa, Imunidade Livros e PCD/Taxista)">
+            <input id="chkDestaqueMono" type="checkbox" checked>
+            <span>Regras Complementares (SVRS / LC 214)</span>
+          </label>
+
+          <div class="param-group param-view-toggle">
+            <span class="param-label">Exibição:</span>
+            <div class="pill-group">
+              <button id="btnViewCartoes" class="pill active" data-view="cartoes" type="button">Cartões</button>
+              <button id="btnViewTabela" class="pill" data-view="tabela" type="button">Tabela</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Estado vazio inicial -->
+      <div id="consultaEmptyState" class="empty-state-card">
+        <div class="empty-icon">📋</div>
+        <h3>Pronto para classificar</h3>
+        <p>Toda a base tributária oficial (<strong>15.162 NCMs</strong>, <strong>1.237 NBS</strong>, <strong>202 classificações</strong> e <strong>821 itens de anexos</strong>) está salva localmente no seu navegador via <strong>IndexedDB</strong>. Digite um NCM acima ou clique em um dos exemplos para começar.</p>
+      </div>
+
+      <!-- Área de resultados (2 colunas quando ativa) -->
+      <div id="consultaWorkspace" class="consulta-workspace hidden">
+        <aside id="filtersSidebar" class="filters-sidebar">
+          <div class="sidebar-header">
+            <h3>Filtros de Operação</h3>
+            <button id="btnLimparFiltros" class="btn btn-ghost btn-xs" type="button">Limpar</button>
+          </div>
+
+          <div class="filter-block">
+            <label class="filter-label" for="selectFornecedor">1. Fornecedor é</label>
+            <select id="selectFornecedor" class="select-control">
+              <option value="">Todos / Não filtrado</option>
+            </select>
+          </div>
+
+          <div class="filter-block">
+            <label class="filter-label" for="selectAdquirente">2. Adquirente é</label>
+            <select id="selectAdquirente" class="select-control">
+              <option value="">Todos / Não filtrado</option>
+            </select>
+          </div>
+
+          <div class="filter-block">
+            <label class="filter-label" for="selectCstFilter">3. Situação Tributária (CST)</label>
+            <select id="selectCstFilter" class="select-control">
+              <option value="">Todos os CSTs</option>
+            </select>
+          </div>
+
+          <div class="filter-block">
+            <span class="filter-label">4. Redução de Alíquota</span>
+            <div id="reducaoFilterGroup" class="reducao-pills">
+              <button class="pill pill-sm active" data-red="" type="button">Todas</button>
+              <button class="pill pill-sm" data-red="100" type="button">100%</button>
+              <button class="pill pill-sm" data-red="60" type="button">60%</button>
+              <button class="pill pill-sm" data-red="30" type="button">30%</button>
+              <button class="pill pill-sm" data-red="0" type="button">Sem red.</button>
+            </div>
+          </div>
+
+          <div class="sidebar-note">
+            <strong>Regra oficial aplicada:</strong>
+            <p>Validação por prefixo NCM, vigência na data do fato gerador, tabela-verdade de exceções (<code>REG-011</code>) e compatibilidade de atores e DF-e.</p>
+          </div>
+        </aside>
+
+        <div id="consultaResultsArea" class="results-area"></div>
+      </div>
+    </section>
+
+    <!-- ==================== ABA 2: SERVIÇOS (NBS / LC 116 / cIndOp) ==================== -->
+    <section id="tab-servicos" class="tab-panel">
+      <div class="section-card">
+        <div class="section-header-row">
+          <div>
+            <h2>Classificação de Serviços — NBS, LC 116 e <code>cIndOp</code></h2>
+            <p>Consulte serviços da NFS-e utilizando as tabelas oficiais da RFB (<code>1.237</code> códigos NBS, <code>255</code> itens LC 116 e <code>3.280</code> cruzamentos de local de incidência <code>cIndOp</code>).</p>
+          </div>
+        </div>
+
+        <form id="serviceSearchForm" class="search-form" autocomplete="off">
+          <div class="search-input-wrap">
+            <span class="search-icon" aria-hidden="true">🛠️</span>
+            <input id="serviceInput" class="input-control" style="width:100%;padding:11px 14px 11px 40px;font-size:15px" type="text" placeholder='Digite item LC 116 (ex: "1.01", "4.01"), código NBS (ex: "115021000") ou descrição (ex: "software", "medicina")...'>
+          </div>
+          <button class="btn btn-primary btn-lg" type="submit">Consultar Serviço</button>
+        </form>
+
+        <div class="quick-examples">
+          <span class="quick-label">Exemplos rápidos:</span>
+          <button class="chip chip-service" data-svc="1.01" type="button"><code>LC 116 1.01</code> Análise e desenv. sistemas</button>
+          <button class="chip chip-service" data-svc="4.01" type="button"><code>LC 116 4.01</code> Medicina e biomedicina</button>
+          <button class="chip chip-service" data-svc="8.01" type="button"><code>LC 116 8.01</code> Ensino regular</button>
+          <button class="chip chip-service" data-svc="115021000" type="button"><code>NBS 1.1502.10.00</code> Software / TI</button>
+        </div>
+
+        <div id="serviceResultsArea" style="margin-top:18px"></div>
+      </div>
+    </section>
+
+    <!-- ==================== ABA 3: AUDITOR E GERADOR XML NF-e ==================== -->
+    <section id="tab-xml" class="tab-panel">
+      <div class="section-card">
+        <div class="section-header-row">
+          <div>
+            <h2>Auditor Offline de XML NF-e / NFC-e (NT 2025.002)</h2>
+            <p>Arraste ou cole o XML da sua NF-e/NFC-e para auditar todos os itens (<code>NCM × CST × cClassTrib</code>) 100% localmente contra a regra <code>REG-011</code>, sem enviar nenhum dado pela rede.</p>
+          </div>
+          <div class="export-actions">
+            <label class="btn btn-outline btn-sm">
+              Carregar Arquivo .XML
+              <input id="xmlFileInput" type="file" accept=".xml,text/xml" hidden>
+            </label>
+            <button id="btnLoadSampleXml" class="btn btn-ghost btn-sm" type="button">Carregar NF-e de Exemplo</button>
+          </div>
+        </div>
+
+        <div class="batch-controls">
+          <textarea id="xmlTextarea" class="textarea-control" rows="8" placeholder="Cole aqui o conteúdo do arquivo XML da NF-e ou NFC-e..."></textarea>
+          <div class="batch-actions-bar">
+            <span style="font-size:12px;color:var(--text-soft)">Processamento 100% no navegador via <code>DOMParser</code>.</span>
+            <button id="btnAuditXml" class="btn btn-primary" type="button">Auditar XML Agora</button>
+          </div>
+        </div>
+
+        <div id="xmlAuditResults" style="margin-top:18px"></div>
+      </div>
+    </section>
+
+    <!-- ==================== ABA 4: LOTE ERP (CSV) ==================== -->
+    <section id="tab-lote" class="tab-panel">
+      <div class="section-card">
+        <div class="section-header-row">
+          <div>
+            <h2>Classificação em Lote para ERP (Lista NCM ou CSV com SKU &amp; Descrição)</h2>
+            <p>Cole uma lista de NCMs ou uma planilha CSV do seu ERP (<code>SKU;Descrição;NCM</code>). O sistema aplica suas <strong>Regras da Empresa</strong>, sinaliza ambiguidades para revisão manual e exporta o resultado enriquecido.</p>
+          </div>
+          <div class="export-actions">
+            <label class="btn btn-outline btn-sm file-btn">
+              Carregar TXT/CSV
+              <input id="batchFileInput" type="file" accept=".txt,.csv" hidden>
+            </label>
+            <button id="btnExportBatchCsv" class="btn btn-outline btn-sm" type="button" disabled>Exportar CSV ERP</button>
+            <button id="btnExportBatchJson" class="btn btn-outline btn-sm" type="button" disabled>Exportar JSON</button>
+          </div>
+        </div>
+
+        <div class="batch-controls">
+          <textarea id="batchTextarea" class="textarea-control" rows="6" placeholder="Lista simples (1 NCM por linha) OU CSV ERP com cabeçalho:&#10;SKU;Descricao;NCM&#10;ARZ-001;Arroz Branco 5kg;10063021&#10;GLP-P13;Gas de Cozinha P13;27111910"></textarea>
+          <div class="batch-actions-bar">
+            <div class="batch-params">
+              <label>DF-e:
+                <select id="batchDfeSelect" class="select-control select-sm">
+                  <option value="NF-e">NF-e</option>
+                  <option value="NFC-e">NFC-e</option>
+                  <option value="ALL">Todos</option>
+                </select>
+              </label>
+              <label>Data:
+                <input id="batchDateInput" class="input-date" type="date" value="2026-11-30">
+              </label>
+            </div>
+            <div class="batch-btns">
+              <button id="btnBatchExample" class="btn btn-ghost btn-sm" type="button">Exemplo Lista NCM</button>
+              <button id="btnBatchErpExample" class="btn btn-ghost btn-sm" type="button">Exemplo CSV ERP</button>
+              <button id="btnRunBatch" class="btn btn-primary" type="button">Classificar Todos</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="batchResultsContainer" class="batch-results-wrap"></div>
+      </div>
+    </section>
+
+    <!-- ==================== ABA 5: CATÁLOGO cClassTrib ==================== -->
+    <section id="tab-catalogo" class="tab-panel">
+      <div class="section-card">
+        <div class="section-header-row">
+          <div>
+            <h2>Catálogo Completo de CST &amp; cClassTrib</h2>
+            <p>Explore todas as classificações tributárias oficiais de IBS/CBS e Imposto Seletivo armazenadas no IndexedDB.</p>
+          </div>
+          <div class="export-actions">
+            <button id="btnExportCatalogCsv" class="btn btn-outline btn-sm" type="button">Exportar CSV</button>
+            <button id="btnExportCatalogJson" class="btn btn-outline btn-sm" type="button">Exportar JSON</button>
+          </div>
+        </div>
+
+        <div class="catalog-toolbar">
+          <input id="catSearchInput" class="input-control" type="text" placeholder="Filtrar por código, CST, anexo ou descrição...">
+          <select id="catTributoSelect" class="select-control">
+            <option value="IBS_CBS">IBS e CBS (173)</option>
+            <option value="IS">Imposto Seletivo (29)</option>
+            <option value="ALL">Todos os Tributos (202)</option>
+          </select>
+          <select id="catCstSelect" class="select-control">
+            <option value="">Todos os CSTs</option>
+          </select>
+          <select id="catDfeSelect" class="select-control">
+            <option value="">Todos os DF-es</option>
+          </select>
+          <label class="checkbox-toggle">
+            <input id="catAnexoOnly" type="checkbox">
+            <span>Somente com Anexo NCM</span>
+          </label>
+        </div>
+
+        <div id="catalogSummary" class="catalog-summary"></div>
+        <div id="catalogContainer" class="catalog-table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- ==================== ABA 6: MINHA EMPRESA & FAVORITOS ==================== -->
+    <section id="tab-favoritos" class="tab-panel">
+      <div class="section-card" style="margin-bottom: 20px">
+        <div class="section-header-row">
+          <div>
+            <h2>Regras Aprovadas da Empresa (Governança Fiscal no IndexedDB)</h2>
+            <p>Cadastre o mapeamento oficial aprovado pela sua empresa/escritório (<code>SKU</code> ou <code>NCM → CST / cClassTrib</code>) com parecer interno. Ele terá prioridade automática na consulta e no Lote ERP.</p>
+          </div>
+        </div>
+
+        <form id="companyRuleForm" class="company-form-grid">
+          <input id="crNcm" class="input-control" type="text" placeholder="NCM (8 dígitos, ex: 27111910)" required>
+          <input id="crSku" class="input-control" type="text" placeholder="SKU (opcional, ex: GLP-P13)">
+          <input id="crCClass" class="input-control" type="text" placeholder="cClassTrib (6 dígitos, ex: 620006)" required>
+          <input id="crAprovado" class="input-control" type="text" placeholder="Aprovado por (ex: Fiscal / Contador)">
+          <input id="crParecer" class="input-control" style="grid-column: 1 / -2" type="text" placeholder="Parecer interno / fundamentação da operação...">
+          <button class="btn btn-primary" type="submit">Salvar Regra</button>
+        </form>
+
+        <div id="companyRulesList" class="saved-list"></div>
+      </div>
+
+      <div class="two-col-equal">
+        <div class="section-card">
+          <div class="section-header-row">
+            <div>
+              <h2>NCMs Favoritos</h2>
+              <p>Salvos permanentemente no IndexedDB do navegador.</p>
+            </div>
+          </div>
+          <div id="favoritesList" class="saved-list"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header-row">
+            <div>
+              <h2>Histórico de Consultas</h2>
+              <p>Últimas 50 consultas realizadas neste navegador.</p>
+            </div>
+            <button id="btnClearHistory" class="btn btn-ghost btn-sm" type="button">Limpar Histórico</button>
+          </div>
+          <div id="historyList" class="saved-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ABA 7: BASE LOCAL (INDEXEDDB) ==================== -->
+    <section id="tab-base" class="tab-panel">
+      <div class="section-card">
+        <div class="section-header-row">
+          <div>
+            <h2>Armazenamento Local no Navegador (IndexedDB) &amp; PWA</h2>
+            <p>Toda a base tributária oficial, suas regras da empresa, favoritos e histórico são mantidos localmente no IndexedDB, com suporte a funcionamento offline via Service Worker.</p>
+          </div>
+          <div class="export-actions">
+            <button id="btnExportBackup" class="btn btn-primary btn-sm" type="button">Exportar Backup Completo (.json)</button>
+            <button id="btnResetSeed" class="btn btn-outline btn-sm" type="button">Restaurar Base Oficial</button>
+          </div>
+        </div>
+
+        <div id="storageStatsGrid" class="stats-grid"></div>
+        <div id="pwaStatusBox" class="banner banner-info" style="margin-top:16px"></div>
+
+        <div class="import-panel">
+          <h3>Importar ou Atualizar Base JSON (com Relatório de Diferenças)</h3>
+          <p>Você pode importar um arquivo <code>rtc-dataset.json</code> gerado pelo script oficial, um backup completo exportado por este app, ou o arquivo <code>classificacao_tributaria.json</code> exportado do Portal da Conformidade Fácil (SVRS).</p>
+          <div id="importDropzone" class="dropzone">
+            <p>Arraste um arquivo <code>.json</code> aqui ou clique abaixo para selecionar</p>
+            <label class="btn btn-outline">
+              Selecionar Arquivo JSON
+              <input id="importJsonInput" type="file" accept=".json,application/json" hidden>
+            </label>
+          </div>
+          <div id="importFeedback" class="import-feedback hidden"></div>
+          <div id="importDiffBox" class="hidden" style="margin-top:12px"></div>
+        </div>
+
+        <div class="sources-box">
+          <h3>Fontes Oficiais &amp; Camada Complementar</h3>
+          <ul>
+            <li><strong>Receita Federal / SERPRO — Calculadora RTC (Regime Regular):</strong> <code>github.com/ReceitaFederal/calculadora-rtc-regime-regular</code> (Migrações Flyway SQLite até <code>V0074</code>).</li>
+            <li><strong>Portal da Conformidade Fácil (SVRS):</strong> <code>dfe-portal.svrs.rs.gov.br/CFF/ClassificacaoTributariaNCM</code> &amp; Tabela IT 2025.002 v1.71.</li>
+            <li><strong>Camada Complementar (28 regras no IndexedDB):</strong> cobre vínculos publicados nos modais SVRS (<code>90281</code> Energia elétrica e <code>91471</code> Saúde menstrual), combustíveis monofásicos (Art. 172, <code>CST 620</code>), medicamentos Anvisa (<code>30.02–30.04</code>), imunidade de livros/jornais/papel (<code>49.01–49.04</code>, <code>48.01–48.02</code>) e automóveis PCD/taxista (<code>87.03</code>).</li>
+            <li><strong>Anexos <code>8xxxx</code> (Repetro, Reporto, Bens de Capital e Produtor Rural/TAC):</strong> dependem de regime aduaneiro ou perfil específico do adquirente — utilize os filtros <strong>Fornecedor / Adquirente</strong> na barra lateral.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal de Detalhes cClassTrib -->
+  <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <span id="modalCstPill" class="badge badge-cst">CST</span>
+          <h2 id="modalTitle">Detalhes da Classificação</h2>
+        </div>
+        <button id="btnCloseModal" class="btn-modal-close" type="button" aria-label="Fechar detalhes">&times;</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast de notificação -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="./data/rtc-dataset.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/engine.js"></script>
+  <script src="./js/xml-tools.js"></script>
+  <script src="./js/wizard.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
